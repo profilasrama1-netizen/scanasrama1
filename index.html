@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Scan QR — FINAL (Early Scan = Hadir)</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100vh}
+body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;color:#e8ecf4;overflow-x:hidden;position:relative;background:#0a0e1a}
+.bg-mesh{position:fixed;inset:0;z-index:-2;background:radial-gradient(ellipse at 20% 30%,#1a2b5c 0%,transparent 50%),radial-gradient(ellipse at 80% 70%,#3b1a5c 0%,transparent 50%),radial-gradient(ellipse at 50% 50%,#0f1a3a 0%,#050814 100%)}
+.bg-blob{position:fixed;border-radius:50%;filter:blur(80px);opacity:.55;z-index:-1;pointer-events:none;animation:blobFloat 22s ease-in-out infinite alternate}
+.bg-blob.b1{width:520px;height:520px;background:#4a90e2;top:-120px;left:-80px}
+.bg-blob.b2{width:480px;height:480px;background:#e83e8c;bottom:-100px;right:-60px;animation-delay:-7s;animation-duration:26s}
+.bg-blob.b3{width:400px;height:400px;background:#6f42c1;top:40%;left:40%;animation-delay:-14s;animation-duration:30s}
+.bg-blob.b4{width:360px;height:360px;background:#17a2b8;top:60%;left:10%;animation-delay:-4s;animation-duration:24s}
+.bg-blob.b5{width:300px;height:300px;background:#28a745;top:10%;right:20%;animation-delay:-11s;animation-duration:28s}
+@keyframes blobFloat{0%{transform:translate(0,0) scale(1) rotate(0deg)}33%{transform:translate(60px,-40px) scale(1.1) rotate(120deg)}66%{transform:translate(-50px,50px) scale(.95) rotate(240deg)}100%{transform:translate(30px,-20px) scale(1.05) rotate(360deg)}}
+.container{width:100%;max-width:1800px;margin:0 auto;padding:24px 36px 60px}
+.header-bar{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;margin-bottom:18px;border-radius:20px;background:linear-gradient(135deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%);backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.15);box-shadow:0 8px 32px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.2);position:relative;overflow:hidden}
+.header-bar::before{content:'📷 PANEL SCAN QR';font-size:15px;font-weight:700;letter-spacing:2px;background:linear-gradient(135deg,#fff 0%,#a8c5ff 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.program-scan-list{display:flex;flex-direction:column;gap:12px}
+.program-scan-card{background:linear-gradient(135deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 100%);backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:18px 22px;transition:all .3s}
+.program-scan-card:hover{border-color:rgba(74,144,226,.4);transform:translateY(-2px)}
+.program-scan-card.active-today{border-color:rgba(40,167,69,.5);border-width:2px;background:linear-gradient(135deg,rgba(40,167,69,.15) 0%,rgba(33,136,56,.08) 100%)}
+.psc-content{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.psc-info{flex:1;min-width:240px}
+.psc-name{font-size:16px;font-weight:700;color:#fff;margin-bottom:6px}
+.psc-time{font-size:13px;color:rgba(255,255,255,.75)}
+.psc-scan-btn{padding:12px 24px;background:linear-gradient(135deg,rgba(111,66,193,.7) 0%,rgba(90,50,163,.6) 100%);color:#fff;border:1px solid rgba(111,66,193,.5);border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;transition:all .25s}
+.psc-scan-btn:hover:not(:disabled){background:linear-gradient(135deg,rgba(90,50,163,.85) 0%,rgba(74,37,144,.75) 100%);transform:translateY(-2px)}
+.psc-scan-btn:disabled{background:rgba(108,117,125,.3);cursor:not-allowed;opacity:.5}
+.psc-scan-btn.active-today{background:linear-gradient(135deg,rgba(40,167,69,.7) 0%,rgba(33,136,56,.6) 100%);border-color:rgba(40,167,69,.5)}
+.no-program{text-align:center;padding:50px 24px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.15);border-radius:20px}
+.no-program .icon{font-size:70px;opacity:.3;margin-bottom:14px}
+.no-program h3{color:rgba(255,255,255,.8);margin:0 0 10px;font-size:20px}
+.no-program p{color:rgba(255,255,255,.5);margin:0;font-size:14px}
+.modal-overlay{position:fixed;inset:0;background:rgba(5,8,20,.7);backdrop-filter:blur(12px);display:flex;justify-content:center;align-items:center;z-index:1000;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s;padding:30px}
+.modal-overlay.show{opacity:1;visibility:visible}
+.modal-box{background:linear-gradient(135deg,rgba(30,40,70,.85) 0%,rgba(20,25,50,.75) 100%);backdrop-filter:blur(32px) saturate(200%);border:1px solid rgba(255,255,255,.2);border-radius:24px;width:100%;max-width:560px;box-shadow:0 24px 80px rgba(0,0,0,.6);transform:scale(.85);transition:transform .35s;overflow:hidden;max-height:90vh;display:flex;flex-direction:column}
+.modal-overlay.show .modal-box{transform:scale(1)}
+.modal-header{padding:20px 26px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,rgba(111,66,193,.4) 0%,rgba(90,50,163,.3) 100%);border-bottom:1px solid rgba(255,255,255,.15)}
+.modal-header h3{margin:0;font-size:18px;color:#fff;font-weight:700}
+.modal-close{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);color:#fff;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:16px;transition:all .2s}
+.modal-close:hover{background:rgba(255,255,255,.25);transform:rotate(90deg)}
+.modal-body{padding:24px 28px;overflow-y:auto;flex:1}
+.modal-footer{padding:16px 26px;background:rgba(0,0,0,.2);display:flex;gap:10px;justify-content:flex-end;border-top:1px solid rgba(255,255,255,.1);flex-wrap:wrap}
+.btn-form{padding:10px 22px;border:1px solid rgba(255,255,255,.2);border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;color:#fff;transition:all .25s;backdrop-filter:blur(10px)}
+.btn-secondary{background:linear-gradient(135deg,rgba(108,117,125,.6) 0%,rgba(84,91,98,.5) 100%);border-color:rgba(108,117,125,.4)}
+#qr-reader{width:100%;border-radius:12px;overflow:hidden;border:2px solid rgba(111,66,193,.5)}
+.hadir-list{max-height:260px;overflow-y:auto;border:1px solid rgba(255,255,255,.15);border-radius:10px;margin-top:12px;background:rgba(255,255,255,.03)}
+.hadir-item{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+.hadir-nama{font-weight:700;color:#fff}
+.hadir-meta{font-size:12px;color:rgba(255,255,255,.6)}
+.hadir-time{font-size:12px;color:#a8f0b8;font-weight:700}
+.hadir-empty{text-align:center;padding:24px;color:rgba(255,255,255,.5);font-style:italic}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(120px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slideOutRight {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(120px); }
+}
+.toast{
+  position:fixed;top:24px;right:24px;
+  background:linear-gradient(135deg,rgba(40,167,69,.9) 0%,rgba(33,136,56,.85) 100%);
+  color:#fff;padding:14px 24px;border-radius:14px;
+  box-shadow:0 8px 32px rgba(0,0,0,.4);z-index:6000;
+  display:none;max-width:360px;backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,.25);font-weight:600;font-size:14px;
+  animation: slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.toast.hiding {
+  animation: slideOutRight 0.3s ease-in forwards;
+}
+
+.scan-success-overlay{position:fixed;inset:0;background:rgba(5,8,20,.85);backdrop-filter:blur(18px) saturate(180%);display:flex;justify-content:center;align-items:center;z-index:9000;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility .35s ease;padding:30px}
+.scan-success-overlay.show{opacity:1;visibility:visible}
+.scan-success-box{background:linear-gradient(135deg,rgba(40,167,69,.25) 0%,rgba(33,136,56,.15) 100%);backdrop-filter:blur(32px) saturate(200%);border:2px solid rgba(40,167,69,.6);border-radius:32px;padding:40px 50px;text-align:center;box-shadow:0 30px 100px rgba(0,0,0,.6),0 0 80px rgba(40,167,69,.4),inset 0 1px 0 rgba(255,255,255,.3);transform:scale(.5);opacity:0;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .4s ease;max-width:500px;width:100%;position:relative;overflow:hidden}
+.scan-success-overlay.show .scan-success-box{transform:scale(1);opacity:1}
+.scan-success-box::before{content:'';position:absolute;inset:-50%;background:conic-gradient(from 0deg,transparent,rgba(40,167,69,.3),transparent,rgba(168,240,184,.2),transparent);animation:rotateGlow 4s linear infinite;z-index:-1}
+@keyframes rotateGlow{to{transform:rotate(360deg)}}
+.scan-success-box.warning{background:linear-gradient(135deg,rgba(240,173,78,.25) 0%,rgba(236,151,31,.15) 100%);border-color:rgba(240,173,78,.6);box-shadow:0 30px 100px rgba(0,0,0,.6),0 0 80px rgba(240,173,78,.4),inset 0 1px 0 rgba(255,255,255,.3)}
+.scan-success-box.warning::before{background:conic-gradient(from 0deg,transparent,rgba(240,173,78,.3),transparent,rgba(255,216,154,.2),transparent)}
+.scan-success-icon{width:110px;height:110px;border-radius:50%;background:linear-gradient(135deg,rgba(40,167,69,.9) 0%,rgba(33,136,56,.8) 100%);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:60px;box-shadow:0 10px 40px rgba(40,167,69,.5),inset 0 2px 0 rgba(255,255,255,.3);animation:iconPop .6s cubic-bezier(.34,1.56,.64,1) .2s both}
+.scan-success-box.warning .scan-success-icon{background:linear-gradient(135deg,rgba(240,173,78,.9) 0%,rgba(236,151,31,.8) 100%);box-shadow:0 10px 40px rgba(240,173,78,.5),inset 0 2px 0 rgba(255,255,255,.3)}
+@keyframes iconPop{0%{transform:scale(0) rotate(-180deg);opacity:0}60%{transform:scale(1.2) rotate(10deg)}100%{transform:scale(1) rotate(0);opacity:1}}
+.scan-success-greeting{font-size:22px;font-weight:700;color:rgba(255,255,255,.85);margin-bottom:8px;letter-spacing:1px;animation:fadeUp .5s ease .3s both}
+.scan-success-name{font-size:36px;font-weight:800;background:linear-gradient(135deg,#fff 0%,#a8f0b8 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;line-height:1.2;word-break:break-word;animation:fadeUp .5s ease .4s both}
+.scan-success-box.warning .scan-success-name{background:linear-gradient(135deg,#fff 0%,#ffd89a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.scan-success-status{display:inline-block;padding:8px 24px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:20px;font-size:16px;font-weight:700;color:#fff;margin-bottom:12px;letter-spacing:.5px;animation:fadeUp .5s ease .5s both}
+.scan-success-time{font-size:14px;color:rgba(255,255,255,.7);animation:fadeUp .5s ease .6s both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+.scan-success-progress{position:absolute;bottom:0;left:0;right:0;height:5px;background:rgba(255,255,255,.1);overflow:hidden}
+.scan-success-progress-bar{height:100%;background:linear-gradient(90deg,rgba(168,240,184,.9),rgba(40,167,69,.9));width:100%;transform-origin:left;animation:progressShrink 2.5s linear forwards}
+.scan-success-box.warning .scan-success-progress-bar{background:linear-gradient(90deg,rgba(255,216,154,.9),rgba(240,173,78,.9))}
+@keyframes progressShrink{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.scan-success-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.confetti-piece{position:absolute;width:10px;height:10px;top:-20px;opacity:0;animation:confettiFall 2.5s ease-out forwards}
+@keyframes confettiFall{0%{opacity:1;transform:translateY(0) rotate(0deg)}100%{opacity:0;transform:translateY(600px) rotate(720deg)}}
+
+.sync-monitor{position:fixed;bottom:20px;right:20px;background:linear-gradient(135deg,rgba(30,40,70,.95) 0%,rgba(20,25,50,.9) 100%);backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:14px 18px;z-index:5000;box-shadow:0 12px 40px rgba(0,0,0,.5);min-width:280px;font-size:12px;color:#fff;transition:all .3s;cursor:pointer}
+.sync-monitor:hover{transform:translateY(-2px);box-shadow:0 16px 48px rgba(0,0,0,.6)}
+.sync-monitor.minimized{min-width:60px;padding:10px}
+.sync-monitor.minimized .sync-details{display:none}
+.sync-monitor-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.sync-status-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;animation:pulse 2s infinite}
+.sync-status-dot.online{background:#28a745;box-shadow:0 0 12px rgba(40,167,69,.6)}
+.sync-status-dot.offline{background:#f0ad4e;box-shadow:0 0 12px rgba(240,173,78,.6);animation:none}
+.sync-status-dot.syncing{background:#4a90e2;box-shadow:0 0 12px rgba(74,144,226,.6)}
+.sync-status-dot.error{background:#d9534f;box-shadow:0 0 12px rgba(217,83,79,.6);animation:none}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(1.2)}}
+.sync-title{font-weight:700;font-size:13px;flex:1}
+.sync-minimize-btn{background:rgba(255,255,255,.1);border:none;color:#fff;width:22px;height:22px;border-radius:50%;cursor:pointer;font-size:12px;transition:all .2s}
+.sync-minimize-btn:hover{background:rgba(255,255,255,.2)}
+.sync-details{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1)}
+.sync-detail-item{display:flex;flex-direction:column;gap:2px}
+.sync-detail-label{color:rgba(255,255,255,.5);font-size:10px;text-transform:uppercase;letter-spacing:.5px}
+.sync-detail-value{color:#fff;font-weight:700;font-size:13px}
+.sync-detail-value.good{color:#a8f0b8}
+.sync-detail-value.warn{color:#ffd89a}
+.sync-detail-value.bad{color:#ff9a97}
+.sync-queue-bar{grid-column:1/-1;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;margin-top:4px}
+.sync-queue-fill{height:100%;background:linear-gradient(90deg,#4a90e2,#6f42c1);transition:width .3s;border-radius:2px}
+.sync-log{grid-column:1/-1;max-height:100px;overflow-y:auto;background:rgba(0,0,0,.3);border-radius:8px;padding:8px;font-family:'Courier New',monospace;font-size:10px;margin-top:6px}
+.sync-log-entry{padding:2px 0;border-bottom:1px solid rgba(255,255,255,.05);color:rgba(255,255,255,.7)}
+.sync-log-entry:last-child{border-bottom:none}
+.sync-log-entry.success{color:#a8f0b8}
+.sync-log-entry.error{color:#ff9a97}
+.sync-log-entry.warn{color:#ffd89a}
+.sync-log-entry.info{color:#a8c5ff}
+
+@media(max-width:600px){
+.scan-success-box{padding:30px 24px}
+.scan-success-icon{width:90px;height:90px;font-size:48px}
+.scan-success-greeting{font-size:18px}
+.scan-success-name{font-size:26px}
+.scan-success-status{font-size:14px;padding:6px 18px}
+.container{padding:16px 18px 40px}
+}
+</style>
+</head>
+<body>
+<div class="bg-mesh"></div>
+<div class="bg-blob b1"></div>
+<div class="bg-blob b2"></div>
+<div class="bg-blob b3"></div>
+<div class="bg-blob b4"></div>
+<div class="bg-blob b5"></div>
+<div class="container">
+<div class="header-bar"></div>
+<div id="programScanContainer"></div>
+</div>
+
+<div class="modal-overlay" id="scanModal">
+<div class="modal-box" style="max-width:500px;">
+<div class="modal-header"><h3>📷 Scan QR</h3><button type="button" class="modal-close" onclick="closeScanModal()">✕</button></div>
+<div class="modal-body">
+<div id="qr-reader"></div>
+<div style="margin-top:18px;">
+<strong style="color:#fff;">Daftar Hadir (<span id="hadirCount">0</span>)</strong>
+<div class="hadir-list" id="hadirList"></div>
+</div>
+</div>
+<div class="modal-footer"><button type="button" class="btn-form btn-secondary" onclick="closeScanModal()">Tutup</button></div>
+</div>
+</div>
+
+<div class="scan-success-overlay" id="scanSuccessOverlay">
+<div class="scan-success-box" id="scanSuccessBox">
+<div class="scan-success-confetti" id="scanConfetti"></div>
+<div class="scan-success-icon" id="scanSuccessIcon">✅</div>
+<div class="scan-success-greeting" id="scanSuccessGreeting">Selamat!</div>
+<div class="scan-success-name" id="scanSuccessName">-</div>
+<div class="scan-success-status" id="scanSuccessStatus">Sudah Hadir</div>
+<div class="scan-success-time" id="scanSuccessTime">⏰ -</div>
+<div class="scan-success-progress"><div class="scan-success-progress-bar"></div></div>
+</div>
+</div>
+
+<div class="sync-monitor minimized" id="syncMonitor" onclick="toggleSyncMonitor()">
+<div class="sync-monitor-header">
+<div class="sync-status-dot online" id="syncStatusDot"></div>
+<div class="sync-title" id="syncTitle">Tersinkron</div>
+<button class="sync-minimize-btn" onclick="event.stopPropagation();minimizeSyncMonitor()">−</button>
+</div>
+<div class="sync-details">
+<div class="sync-detail-item"><span class="sync-detail-label">Status</span><span class="sync-detail-value good" id="syncStatus">Online</span></div>
+<div class="sync-detail-item"><span class="sync-detail-label">Version</span><span class="sync-detail-value" id="syncVersion">0</span></div>
+<div class="sync-detail-item"><span class="sync-detail-label">Queue</span><span class="sync-detail-value" id="syncQueue">0</span></div>
+<div class="sync-detail-item"><span class="sync-detail-label">Last Sync</span><span class="sync-detail-value" id="syncLastSync">-</span></div>
+<div class="sync-queue-bar"><div class="sync-queue-fill" id="syncQueueFill" style="width:0%"></div></div>
+<div class="sync-log" id="syncLog"></div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// KONFIGURASI FIREBASE — PROJECT BARU: absen-digital-syifa
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBJ30XLXsQyp4WvGCGbOC8KSJuTXuSyITM",
+  authDomain: "absen-digital-syifa.firebaseapp.com",
+  projectId: "absen-digital-syifa",
+  storageBucket: "absen-digital-syifa.firebasestorage.app",
+  messagingSenderId: "578068591587",
+  appId: "1:578068591587:web:70d203d3cb29914b8966d6",
+  measurementId: "G-EG2NEN4K6J"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const STORAGE_KEY = 'absensi_pending_sync_v2';
+const STORAGE_DATA_KEY = 'absensi_local_data_v2';
+const MAX_QUEUE_SIZE = 10;
+const SYNC_LOG_MAX = 20;
+
+let dataList = [];
+let absensiProgramList = [];
+let absensiList = [];
+let perolehanList = [];
+let counterUser = 1, counterAbsensiProgram = 1, counterAbsensi = 1, counterPerolehan = 1;
+let currentScanAbsensiId = null, html5QrCode = null;
+let saveTimeout = null, isSaving = false, pendingSave = false;
+let isUserEditing = false, isLocalUpdate = false;
+let localUpdateTimestamp = 0, lastKnownServerTimestamp = 0;
+
+let localDataVersion = 0;
+let lastSavedVersion = 0;
+let scanQueue = [];
+let isScanProcessing = false;
+let syncInProgress = false;
+
+let syncLog = [];
+let syncMonitorMinimized = true;
+let lastSyncTime = null;
+let popupTimer = null;
+let lastScan = { text: '', time: 0 };
+
+const HARI_LIST = ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
+const HARI_MAP = {0:'Minggu',1:'Senin',2:'Selasa',3:'Rabu',4:'Kamis',5:'Jumat',6:'Sabtu'};
+const BULAN_SINGKAT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+
+function getLocalDateStr(date) {
+  date = date || new Date();
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+}
+function parseLocalDate(str) {
+  if (!str) return new Date();
+  const parts = str.split('-');
+  return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+}
+function formatTanggalShort(tgl) {
+  if (!tgl) return '-';
+  const d = parseLocalDate(tgl);
+  return d.getDate() + ' ' + BULAN_SINGKAT[d.getMonth()];
+}
+function getTodayStr() { return getLocalDateStr(new Date()); }
+function getTodayHari() { return HARI_MAP[new Date().getDay()]; }
+const norm = v => String(v || '').trim().toLowerCase();
+function findByKode(kode) { return dataList.find(d => norm(d.kodeAkses) === norm(kode)); }
+function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function showToast(msg, color) {
+  color = color || '#28a745';
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = color;
+  t.classList.remove('hiding');
+  t.style.display = 'block';
+  
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => {
+    t.classList.add('hiding');
+    setTimeout(() => {
+      t.style.display = 'none';
+      t.classList.remove('hiding');
+    }, 300);
+  }, 2500);
+}
+
+function parseTime(timeStr) {
+  if (!timeStr) return 0;
+  const parts = timeStr.split(' ')[0].split(':');
+  return parseInt(parts[0]) * 60 + parseInt(parts[1] || 0);
+}
+
+function addSyncLog(type, message) {
+  const timestamp = new Date().toLocaleTimeString('id-ID');
+  syncLog.unshift({ type, message, timestamp });
+  if (syncLog.length > SYNC_LOG_MAX) syncLog.pop();
+  const prefix = {'success':'✅','error':'❌','warn':'⚠️','info':'ℹ️'}[type] || '•';
+  console.log(`[${timestamp}] ${prefix} ${message}`);
+  updateSyncMonitorUI();
+}
+
+function updateSyncMonitorUI() {
+  const dot = document.getElementById('syncStatusDot');
+  const title = document.getElementById('syncTitle');
+  const status = document.getElementById('syncStatus');
+  const version = document.getElementById('syncVersion');
+  const queue = document.getElementById('syncQueue');
+  const lastSync = document.getElementById('syncLastSync');
+  const queueFill = document.getElementById('syncQueueFill');
+  const logEl = document.getElementById('syncLog');
+  if (!dot) return;
+  
+  let queueCount = 0;
+  try { queueCount = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]').length; } catch(e) {}
+  
+  if (!navigator.onLine) {
+    dot.className = 'sync-status-dot offline';
+    title.textContent = 'Offline';
+    status.textContent = 'Offline';
+    status.className = 'sync-detail-value warn';
+  } else if (syncInProgress) {
+    dot.className = 'sync-status-dot syncing';
+    title.textContent = 'Menyinkronkan...';
+    status.textContent = 'Syncing';
+    status.className = 'sync-detail-value';
+  } else if (queueCount > 0) {
+    dot.className = 'sync-status-dot error';
+    title.textContent = 'Sync Pending';
+    status.textContent = 'Pending';
+    status.className = 'sync-detail-value warn';
+  } else {
+    dot.className = 'sync-status-dot online';
+    title.textContent = 'Tersinkron';
+    status.textContent = 'Online';
+    status.className = 'sync-detail-value good';
+  }
+  
+  version.textContent = localDataVersion;
+  version.className = 'sync-detail-value' + (localDataVersion === lastSavedVersion ? ' good' : ' warn');
+  queue.textContent = queueCount;
+  queue.className = 'sync-detail-value' + (queueCount === 0 ? ' good' : queueCount < 5 ? ' warn' : ' bad');
+  const queuePercent = Math.min(100, (queueCount / MAX_QUEUE_SIZE) * 100);
+  queueFill.style.width = queuePercent + '%';
+  
+  if (lastSyncTime) {
+    const diff = Math.floor((Date.now() - lastSyncTime) / 1000);
+    if (diff < 60) lastSync.textContent = diff + 's lalu';
+    else if (diff < 3600) lastSync.textContent = Math.floor(diff/60) + 'm lalu';
+    else lastSync.textContent = Math.floor(diff/3600) + 'h lalu';
+  } else {
+    lastSync.textContent = '-';
+  }
+  
+  if (logEl) {
+    logEl.innerHTML = syncLog.slice(0, 10).map(entry => 
+      `<div class="sync-log-entry ${entry.type}">[${entry.timestamp}] ${entry.message}</div>`
+    ).join('');
+  }
+}
+
+function minimizeSyncMonitor() {
+  const monitor = document.getElementById('syncMonitor');
+  syncMonitorMinimized = !syncMonitorMinimized;
+  monitor.classList.toggle('minimized');
+}
+function toggleSyncMonitor() { if (syncMonitorMinimized) minimizeSyncMonitor(); }
+function updateLastSyncTime() { lastSyncTime = Date.now(); updateSyncMonitorUI(); }
+
+function loadFromLocalStorage() {
+  try {
+    const saved = localStorage.getItem(STORAGE_DATA_KEY);
+    if (saved) {
+      const data = JSON.parse(saved);
+      if (data.dataList) dataList = data.dataList;
+      if (data.absensiProgramList) absensiProgramList = data.absensiProgramList;
+      if (data.absensiList) absensiList = data.absensiList;
+      if (data.perolehanList) perolehanList = data.perolehanList;
+      if (data.counters) {
+        counterUser = data.counters.user || 1;
+        counterAbsensiProgram = data.counters.program || 1;
+        counterAbsensi = data.counters.absensi || 1;
+        counterPerolehan = data.counters.perolehan || 1;
+      }
+      if (data.localDataVersion) localDataVersion = data.localDataVersion;
+      addSyncLog('info', `📂 Data dimuat dari localStorage (v${localDataVersion})`);
+      return true;
+    }
+  } catch(e) { console.error('[LOCAL] Gagal load:', e); }
+  return false;
+}
+
+function saveToLocalStorage() {
+  try {
+    const data = {
+      dataList, absensiProgramList, absensiList, perolehanList,
+      counters: { user: counterUser, program: counterAbsensiProgram, absensi: counterAbsensi, perolehan: counterPerolehan },
+      localDataVersion,
+      lastSaved: new Date().toISOString()
+    };
+    localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data));
+    return true;
+  } catch(e) { console.error('[LOCAL] Gagal save:', e); return false; }
+}
+
+function queueSync() {
+  try {
+    let queue = [];
+    const existing = localStorage.getItem(STORAGE_KEY);
+    if (existing) try { queue = JSON.parse(existing); } catch(e) { queue = []; }
+    
+    queue.push({
+      timestamp: Date.now(),
+      version: localDataVersion,
+      data: {
+        dataList: JSON.parse(JSON.stringify(dataList)),
+        absensiProgramList: JSON.parse(JSON.stringify(absensiProgramList)),
+        absensiList: JSON.parse(JSON.stringify(absensiList)),
+        perolehanList: JSON.parse(JSON.stringify(perolehanList)),
+        counters: { user: counterUser, program: counterAbsensiProgram, absensi: counterAbsensi, perolehan: counterPerolehan }
+      }
+    });
+    
+    if (queue.length > MAX_QUEUE_SIZE) queue.splice(0, queue.length - MAX_QUEUE_SIZE);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
+    addSyncLog('info', `📦 Item di-queue. Total: ${queue.length}`);
+    
+    if (!syncInProgress) processSyncQueue();
+  } catch(e) { console.error('[QUEUE] Gagal:', e); }
+}
+
+async function processSyncQueue() {
+  if (syncInProgress) return;
+  syncInProgress = true;
+  addSyncLog('info', '🔄 Memulai sync...');
+  updateSyncMonitorUI();
+  
+  try {
+    const queueStr = localStorage.getItem(STORAGE_KEY);
+    if (!queueStr) { syncInProgress = false; return; }
+    
+    let queue;
+    try { queue = JSON.parse(queueStr); } catch(e) { syncInProgress = false; return; }
+    if (!queue || queue.length === 0) { syncInProgress = false; return; }
+    
+    const latest = queue[queue.length - 1];
+    addSyncLog('info', `📤 Mengirim version ${latest.version} (${queue.length} item)`);
+    isLocalUpdate = true;
+    
+    try {
+      await db.runTransaction(async (transaction) => {
+        const docRef = db.collection('app_state').doc('main_data');
+        const snap = await transaction.get(docRef);
+        
+        if (snap.exists) {
+          const serverData = snap.data();
+          const serverVersion = serverData.dataVersion || 0;
+          if (serverVersion > latest.version) {
+            addSyncLog('warn', `⚠️ Server lebih baru (${serverVersion} > ${latest.version}), skip`);
+            return;
+          }
+        }
+        
+        transaction.set(docRef, {
+          ...latest.data,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          updatedBy: 'hybrid-' + latest.timestamp,
+          dataVersion: latest.version
+        });
+      });
+      
+      lastSavedVersion = latest.version;
+      updateLastSyncTime();
+      addSyncLog('success', `✅ Sync sukses! Version: ${latest.version}`);
+      localStorage.setItem(STORAGE_KEY, '[]');
+      
+    } catch(e) {
+      addSyncLog('error', `❌ Sync gagal: ${e.message}`);
+      if (e.code === 'permission-denied' || e.code === 'unauthenticated') {
+        addSyncLog('error', '🔒 Auth error, queue dihapus');
+        localStorage.setItem(STORAGE_KEY, '[]');
+      }
+    } finally {
+      isLocalUpdate = false;
+      syncInProgress = false;
+      updateSyncMonitorUI();
+      
+      const remainingStr = localStorage.getItem(STORAGE_KEY);
+      if (remainingStr) {
+        try {
+          const remaining = JSON.parse(remainingStr);
+          if (remaining.length > 0) {
+            addSyncLog('info', `⏳ ${remaining.length} item masih di queue, retry 2s`);
+            setTimeout(processSyncQueue, 2000);
+          }
+        } catch(e) {}
+      }
+    }
+  } catch(e) {
+    addSyncLog('error', `💥 Error: ${e.message}`);
+    syncInProgress = false;
+    updateSyncMonitorUI();
+  }
+}
+
+async function saveData() {
+  localDataVersion++;
+  saveToLocalStorage();
+  queueSync();
+  
+  if (saveTimeout) clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(() => {
+    renderProgramScanList();
+  }, 100);
+}
+
+async function saveDataImmediate() {
+  localDataVersion++;
+  saveToLocalStorage();
+  queueSync();
+  
+  if (!syncInProgress) processSyncQueue();
+  
+  renderHadirList();
+  renderProgramScanList();
+}
+
+function loadData() {
+  const hasLocal = loadFromLocalStorage();
+  if (hasLocal) {
+    renderProgramScanList();
+  }
+  
+  addSyncLog('info', '🔌 Menghubungkan ke Firebase...');
+  
+  db.collection('app_state').doc('main_data').onSnapshot((doc) => {
+    if (isLocalUpdate || isUserEditing) {
+      addSyncLog('info', '⏭️ Skip snapshot (sedang edit)');
+      return;
+    }
+    
+    if (doc.exists) {
+      const d = doc.data();
+      const serverTs = d.updatedAt ? (d.updatedAt.toMillis ? d.updatedAt.toMillis() : 0) : 0;
+      const serverVersion = d.dataVersion || 0;
+      
+      if (serverTs && serverTs <= lastKnownServerTimestamp) {
+        addSyncLog('info', '⏭️ Snapshot lama, skip');
+        return;
+      }
+      
+      if (serverVersion > 0 && serverVersion <= lastSavedVersion) {
+        addSyncLog('info', `⏭️ Snapshot dari save sendiri (v${serverVersion})`);
+        lastKnownServerTimestamp = serverTs;
+        return;
+      }
+      
+      lastKnownServerTimestamp = serverTs;
+      
+      const queueStr = localStorage.getItem(STORAGE_KEY);
+      let hasNewerLocal = false;
+      if (queueStr) {
+        try {
+          const queue = JSON.parse(queueStr);
+          hasNewerLocal = queue.some(item => item.version > serverVersion);
+        } catch(e) {}
+      }
+      
+      if (hasNewerLocal) {
+        addSyncLog('warn', '⚠️ Data lokal lebih baru, skip server');
+        if (!syncInProgress) processSyncQueue();
+        return;
+      }
+      
+      addSyncLog('success', `📥 Data baru dari server (v${serverVersion})`);
+      
+      dataList = d.dataList || [];
+      absensiProgramList = d.absensiProgramList || [];
+      absensiList = d.absensiList || [];
+      perolehanList = d.perolehanList || [];
+      
+      if (d.counters) {
+        counterUser = d.counters.user || 1;
+        counterAbsensiProgram = d.counters.program || 1;
+        counterAbsensi = d.counters.absensi || 1;
+        counterPerolehan = d.counters.perolehan || 1;
+      }
+      
+      localDataVersion = serverVersion;
+      lastSavedVersion = serverVersion;
+      saveToLocalStorage();
+      
+      syncEntri();
+      renderProgramScanList();
+      updateSyncMonitorUI();
+    }
+  }, (error) => {
+    addSyncLog('error', `🔌 Firebase error: ${error.message}`);
+  });
+  
+  window.addEventListener('online', () => {
+    addSyncLog('success', '🌐 Koneksi online kembali');
+    updateSyncMonitorUI();
+    processSyncQueue();
+  });
+  
+  window.addEventListener('offline', () => {
+    addSyncLog('warn', '📴 Koneksi offline - data tersimpan lokal');
+    updateSyncMonitorUI();
+  });
+}
+
+function syncEntri() {
+  const todayStr = getTodayStr();
+  const todayDate = parseLocalDate(todayStr);
+  let created = 0, needsSave = false;
+  
+  absensiProgramList.forEach(function(p) {
+    const mulaiStr = p.tanggalDibuat || todayStr;
+    const mulaiDate = parseLocalDate(mulaiStr);
+    
+    for (let d = new Date(mulaiDate.getTime()); d <= todayDate; d.setDate(d.getDate() + 1)) {
+      const hari = HARI_MAP[d.getDay()];
+      if (!p.hariWajib.includes(hari)) continue;
+      
+      const tglStr = getLocalDateStr(d);
+      if (absensiList.some(a => a.absensiProgramId === p.id && a.tanggal === tglStr)) continue;
+      
+      absensiList.push({
+        id: 'ENT-' + String(counterAbsensi).padStart(4, '0'),
+        absensiProgramId: p.id,
+        namaKegiatan: p.nama + ' - ' + formatTanggalShort(tglStr),
+        tanggal: tglStr,
+        jadwal: hari,
+        peserta: p.peserta.slice(),
+        hadir: [],
+        waktuMulai: p.waktuMulai || '00:00',
+        waktuSelesai: p.waktuSelesai || '23:59',
+        telatAktif: p.telatAktif,
+        telatDari: p.telatDari,
+        telatSampai: p.telatSampai,
+        pesertaJoinDate: {}
+      });
+      counterAbsensi++;
+      created++;
+      needsSave = true;
+    }
+  });
+  
+  if (needsSave) saveData();
+  return created;
+}
+
+function getEntriTodayForProgram(programId) {
+  const todayStr = getTodayStr();
+  return absensiList.find(a => a.absensiProgramId === programId && a.tanggal === todayStr);
+}
+
+function showScanSuccessPopup(user, status, waktu) {
+  if (html5QrCode) {
+    try { html5QrCode.pause(true); } catch(e) { console.warn('Gagal pause kamera', e); }
+  }
+
+  const overlay = document.getElementById('scanSuccessOverlay');
+  const box = document.getElementById('scanSuccessBox');
+  const icon = document.getElementById('scanSuccessIcon');
+  const greeting = document.getElementById('scanSuccessGreeting');
+  const nameEl = document.getElementById('scanSuccessName');
+  const statusEl = document.getElementById('scanSuccessStatus');
+  const timeEl = document.getElementById('scanSuccessTime');
+  const confettiEl = document.getElementById('scanConfetti');
+  
+  box.classList.remove('warning');
+  
+  if (status === 'Hadir') {
+    icon.textContent = '✅';
+    greeting.textContent = 'Selamat!';
+    statusEl.textContent = 'Sudah Hadir';
+  } else if (status === 'Telat') {
+    icon.textContent = '⚠️';
+    greeting.textContent = 'Perhatian!';
+    statusEl.textContent = 'Hadir (Telat)';
+    box.classList.add('warning');
+  } else if (status === 'Pulang') {
+    icon.textContent = '🏠';
+    greeting.textContent = 'Selamat!';
+    statusEl.textContent = 'Sudah Pulang';
+  } else if (status === 'Terlambat') {
+    icon.textContent = '❌';
+    greeting.textContent = 'Maaf!';
+    statusEl.textContent = 'Waktu Sudah Habis';
+    box.classList.add('warning');
+  } else {
+    icon.textContent = '✅';
+    greeting.textContent = 'Selamat!';
+    statusEl.textContent = status || 'Tercatat';
+  }
+  
+  nameEl.textContent = user.nama;
+  timeEl.textContent = '⏰ ' + waktu + ' • ' + (user.jenjang || '');
+  
+  confettiEl.innerHTML = '';
+  if (status === 'Hadir' || status === 'Pulang') {
+    const colors = ['#a8f0b8', '#4a90e2', '#e83e8c', '#f0ad4e', '#6f42c1', '#28a745', '#fff'];
+    for (let i = 0; i < 30; i++) {
+      const piece = document.createElement('div');
+      piece.className = 'confetti-piece';
+      piece.style.left = Math.random() * 100 + '%';
+      piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+      piece.style.animationDelay = (Math.random() * 0.8) + 's';
+      piece.style.animationDuration = (1.8 + Math.random() * 1.2) + 's';
+      piece.style.transform = 'rotate(' + (Math.random() * 360) + 'deg)';
+      if (Math.random() > 0.5) piece.style.borderRadius = '50%';
+      confettiEl.appendChild(piece);
+    }
+  }
+  
+  const progressBar = box.querySelector('.scan-success-progress-bar');
+  progressBar.style.animation = 'none';
+  void progressBar.offsetWidth;
+  progressBar.style.animation = 'progressShrink 2.5s linear forwards';
+  
+  icon.style.animation = 'none';
+  void icon.offsetWidth;
+  icon.style.animation = 'iconPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.2s both';
+  
+  overlay.classList.add('show');
+  
+  if (popupTimer) clearTimeout(popupTimer);
+  popupTimer = setTimeout(() => {
+    hideScanSuccessPopup();
+  }, 2500);
+}
+
+function hideScanSuccessPopup() {
+  const overlay = document.getElementById('scanSuccessOverlay');
+  overlay.classList.remove('show');
+  if (popupTimer) { clearTimeout(popupTimer); popupTimer = null; }
+  
+  if (html5QrCode) {
+    try { html5QrCode.resume(); } catch(e) { console.warn('Gagal resume kamera', e); }
+  }
+}
+
+function onScanSuccess(text) {
+  if (text === lastScan.text && Date.now() - lastScan.time < 1500) return;
+  lastScan = { text, time: Date.now() };
+  
+  scanQueue.push({ text, timestamp: Date.now() });
+  addSyncLog('info', `📷 Scan masuk ke queue (${scanQueue.length})`);
+  
+  processScanQueue();
+}
+
+function processScanQueue() {
+  if (isScanProcessing || scanQueue.length === 0) return;
+  isScanProcessing = true;
+  
+  const scanData = scanQueue.shift();
+  const { text, timestamp } = scanData;
+  
+  try {
+    if (!text.startsWith('ACCESS:')) {
+      addSyncLog('warn', '❌ QR tidak valid');
+      showToast('❌ QR Tidak Valid', '#d9534f');
+      finishScanProcessing();
+      return;
+    }
+    
+    const kode = text.replace('ACCESS:', '');
+    const user = findByKode(kode);
+    if (!user) {
+      addSyncLog('warn', `❌ Kode "${kode}" tidak terdaftar`);
+      showToast('❌ Kode "' + kode + '" tidak terdaftar', '#d9534f');
+      finishScanProcessing();
+      return;
+    }
+    
+    const a = absensiList.find(x => x.id === currentScanAbsensiId);
+    if (!a) {
+      finishScanProcessing();
+      return;
+    }
+    
+    if (!a.peserta.includes(user.id)) {
+      addSyncLog('warn', `❌ ${user.nama} bukan peserta`);
+      showToast('❌ ' + user.nama + ' bukan peserta', '#d9534f');
+      finishScanProcessing();
+      return;
+    }
+    
+    if (!a.hadir) a.hadir = [];
+    
+    const alreadyScanned = a.hadir.some(h => h.id === user.id);
+    if (alreadyScanned) {
+      showToast('ℹ️ ' + user.nama + ' sudah tercatat hadir', '#f0ad4e');
+      addSyncLog('warn', `⚠️ ${user.nama} sudah scan sebelumnya, diabaikan`);
+      finishScanProcessing();
+      return;
+    }
+    
+    const waktu = new Date().toLocaleTimeString('id-ID');
+    const status = getStatusKehadiran(waktu, a);
+    a.hadir.push({
+      id: user.id,
+      waktu: waktu,
+      status: status,
+      manual: false,
+      scanTimestamp: timestamp
+    });
+    
+    saveDataImmediate();
+    showScanSuccessPopup(user, status, waktu);
+    
+  } catch(e) {
+    addSyncLog('error', `💥 Scan error: ${e.message}`);
+  }
+  
+  finishScanProcessing();
+}
+
+function finishScanProcessing() {
+  isScanProcessing = false;
+  if (scanQueue.length > 0) {
+    setTimeout(processScanQueue, 50);
+  }
+}
+
+// Scan sebelum waktu mulai = HADIR (bukan Terlalu Awal)
+function getStatusKehadiran(scanTime, absensi) {
+  const scan = parseTime(scanTime);
+  const selesai = absensi.waktuSelesai ? parseTime(absensi.waktuSelesai) : 2359;
+  
+  // Scan sebelum waktu mulai = HADIR (tidak ada lagi "Terlalu Awal")
+  // Hanya cek apakah scan sudah melewati waktu selesai
+  if (scan > selesai) return 'Terlambat';
+  
+  // Cek toleransi telat
+  if (absensi.telatAktif && absensi.telatSampai) {
+    if (scan > parseTime(absensi.telatSampai)) return 'Telat';
+  }
+  
+  return 'Hadir';
+}
+
+function getTimeDiffMinutes(timeStr) {
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return Math.abs(nowMinutes - parseTime(timeStr));
+}
+
+function renderProgramScanList() {
+  const container = document.getElementById('programScanContainer');
+  const todayHari = getTodayHari();
+  
+  if (!absensiProgramList.length) {
+    container.innerHTML = '<div class="no-program"><div class="icon">📋</div><h3>Belum Ada Program Absensi</h3><p>Buat di panel Absensi terlebih dahulu.</p></div>';
+    return;
+  }
+  
+  const activeToday = absensiProgramList.filter(p => p.hariWajib.includes(todayHari));
+  const inactiveToday = absensiProgramList.filter(p => !p.hariWajib.includes(todayHari));
+  
+  activeToday.sort((a, b) => getTimeDiffMinutes(a.waktuMulai || '00:00') - getTimeDiffMinutes(b.waktuMulai || '00:00'));
+  inactiveToday.sort((a, b) => getTimeDiffMinutes(a.waktuMulai || '00:00') - getTimeDiffMinutes(b.waktuMulai || '00:00'));
+  
+  let html = '';
+  if (activeToday.length > 0) {
+    html += '<div class="program-scan-list" style="margin-bottom:28px;">';
+    html += activeToday.map(p => renderProgramScanCard(p, true)).join('');
+    html += '</div>';
+  }
+  if (inactiveToday.length > 0) {
+    html += '<div class="program-scan-list">';
+    html += inactiveToday.map(p => renderProgramScanCard(p, false)).join('');
+    html += '</div>';
+  }
+  container.innerHTML = html;
+}
+
+function renderProgramScanCard(p, isActiveToday) {
+  const btnClass = isActiveToday ? 'active-today' : '';
+  const btnText = isActiveToday ? '📷 Mulai Scan' : '📷 Scan Nonaktif';
+  const btnDisabled = isActiveToday ? '' : 'disabled';
+  
+  return '<div class="program-scan-card ' + (isActiveToday ? 'active-today' : '') + '">' +
+    '<div class="psc-content">' +
+      '<div class="psc-info">' +
+        '<div class="psc-name">' + esc(p.nama) + '</div>' +
+        '<div class="psc-time">⏰ ' + (p.waktuMulai || '00:00') + ' - ' + (p.waktuSelesai || '23:59') + '</div>' +
+      '</div>' +
+      '<div>' +
+        '<button class="psc-scan-btn ' + btnClass + '" ' + btnDisabled + ' onclick="startScanForProgram(\'' + p.id + '\')">' + btnText + '</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function startScanForProgram(programId) {
+  const program = absensiProgramList.find(p => p.id === programId);
+  if (!program) { showToast('Program tidak ditemukan!', '#d9534f'); return; }
+  
+  syncEntri();
+  const entri = getEntriTodayForProgram(programId);
+  if (!entri) { showToast('Entri hari ini belum tersedia.', '#f0ad4e'); return; }
+  
+  openScanModal(entri.id);
+}
+
+const scanModal = document.getElementById('scanModal');
+
+function openScanModal(id) {
+  const a = absensiList.find(x => x.id === id);
+  if (!a) return;
+  currentScanAbsensiId = id;
+  renderHadirList();
+  scanModal.classList.add('show');
+  document.body.style.overflow = 'hidden';
+  setTimeout(startScanner, 350);
+}
+
+function closeScanModal() {
+  stopScanner();
+  hideScanSuccessPopup();
+  scanModal.classList.remove('show');
+  document.body.style.overflow = '';
+  currentScanAbsensiId = null;
+  renderProgramScanList();
+}
+
+function startScanner() {
+  if (html5QrCode) return;
+  try {
+    html5QrCode = new Html5Qrcode('qr-reader');
+    html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 260, height: 260 } },
+      onScanSuccess,
+      function() {}
+    ).catch(err => {
+      showToast('❌ Gagal akses kamera: ' + err, '#d9534f');
+    });
+  } catch(e) {
+    showToast('❌ Error scanner: ' + e.message, '#d9534f');
+  }
+}
+
+function stopScanner() {
+  if (!html5QrCode) return;
+  const inst = html5QrCode;
+  html5QrCode = null;
+  inst.stop().then(() => inst.clear()).catch(() => {});
+}
+
+function renderHadirList() {
+  const a = absensiList.find(x => x.id === currentScanAbsensiId);
+  const list = document.getElementById('hadirList');
+  const cnt = document.getElementById('hadirCount');
+  
+  if (!a || !(a.hadir || []).length) {
+    list.innerHTML = '<div class="hadir-empty">Belum ada yang scan.</div>';
+    cnt.textContent = '0';
+    return;
+  }
+  
+  cnt.textContent = a.hadir.length;
+  list.innerHTML = a.hadir.slice().reverse().map(h => {
+    const u = dataList.find(x => x.id === h.id);
+    if (!u) return '';
+    let badge = '';
+    if (h.status === 'Telat') badge = '<span style="color:#ffd89a;font-weight:700;font-size:12px;">⚠ Telat</span>';
+    else if (h.status === 'Terlambat') badge = '<span style="color:#ff9a97;font-weight:700;font-size:12px;">❌ Lambat</span>';
+    
+    return '<div class="hadir-item">' +
+      '<div>' +
+        '<div class="hadir-nama">' + esc(u.nama) + ' ' + badge + '</div>' +
+        '<div class="hadir-meta">' + esc(u.jenjang) + '</div>' +
+      '</div>' +
+      '<div class="hadir-time">⏰ ' + esc(h.waktu) + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    if (document.getElementById('scanSuccessOverlay').classList.contains('show')) {
+      hideScanSuccessPopup();
+    } else if (scanModal.classList.contains('show')) {
+      closeScanModal();
+    }
+  }
+});
+
+scanModal.addEventListener('click', function(e) {
+  if (e.target.id === 'scanModal') closeScanModal();
+});
+
+document.getElementById('scanSuccessOverlay').addEventListener('click', function(e) {
+  if (e.target.id === 'scanSuccessOverlay') hideScanSuccessPopup();
+});
+
+loadData();
+syncEntri();
+addSyncLog('info', '🚀 Panel Scan dimulai');
+updateSyncMonitorUI();
+setInterval(updateSyncMonitorUI, 5000);
+
+setTimeout(() => {
+  const queueStr = localStorage.getItem(STORAGE_KEY);
+  if (queueStr) {
+    try {
+      const queue = JSON.parse(queueStr);
+      if (queue.length > 0) {
+        addSyncLog('warn', `🔄 ${queue.length} item pending dari sesi sebelumnya`);
+        processSyncQueue();
+      }
+    } catch(e) {}
+  }
+}, 1000);
+
+console.log('[INIT] ✅ Panel Scan dimuat. Tanggal:', getTodayStr(), '| Hari:', getTodayHari());
+</script>
+</body>
+</html>
